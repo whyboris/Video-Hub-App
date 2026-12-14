@@ -19,7 +19,10 @@ function received(message: any): void {
  * Create the `twoWordFreqMap` by using the `potentialTwoWordMap` word map
  * Recount actual occurrences
  *
- *    Takes 4 seconds with 10,000 entries
+ * Counts, in a single pass over the file names, in how many files each
+ * candidate pair appears as two adjacent words. Previously every candidate
+ * pair rescanned every file name, so the cost grew with
+ * (number of candidate pairs) x (number of files).
  */
 function getCleanTwoWordMap(
   potentialTwoWordMap: Map<string, number>,
@@ -28,16 +31,19 @@ function getCleanTwoWordMap(
 
   const twoWordFreqMap: Map<string, number> = new Map();
 
-  potentialTwoWordMap.forEach((val: number, key: string) => {
+  onlyFileNames.forEach((fileName: string) => {
 
-    if (val > 3) { // set a variable here instead!
-      let newCounter: number = 0;
+    const filenameWordArray: string[] = fileName.split(' ');
+    const pairsSeenInFile: Set<string> = new Set();
 
-      for (let i = 0; i < onlyFileNames.length; i++) {
-        if (onlyFileNames[i].includes(key)) {
-          newCounter++;
-          twoWordFreqMap.set(key, newCounter);
-        }
+    for (let i = 0; i < filenameWordArray.length - 1; i++) {
+
+      const twoWordPair: string = filenameWordArray[i] + ' ' + filenameWordArray[i + 1];
+      const potentialOccurrences: number | undefined = potentialTwoWordMap.get(twoWordPair);
+
+      if (potentialOccurrences !== undefined && potentialOccurrences > 3 && !pairsSeenInFile.has(twoWordPair)) {
+        pairsSeenInFile.add(twoWordPair);
+        twoWordFreqMap.set(twoWordPair, (twoWordFreqMap.get(twoWordPair) || 0) + 1);
       }
     }
   });
@@ -47,6 +53,13 @@ function getCleanTwoWordMap(
 
 /**
  * Find potential two-word tags based on single word tags
+ *
+ * Counts, in a single pass over the file names, in how many files each pair
+ * of adjacent words appears, keeping only pairs where both words are in
+ * `oneWordFreqMap`. Previously every word in `oneWordFreqMap` rescanned
+ * every file name, so the cost grew with
+ * (number of distinct words) x (number of files).
+ *
  * @param onlyFileNames
  * @param oneWordFreqMap
  */
@@ -54,59 +67,30 @@ function getPotentialTwoWordTags(
   onlyFileNames: string[],
   oneWordFreqMap: Map<string, number>
 ): Map<string, number> {
+
   const potentialTwoWordMap: Map<string, number> = new Map();
 
-  oneWordFreqMap.forEach((val: number, key: string) => {
-    findTwoWords(
-      potentialTwoWordMap,
-      key,
-      onlyFileNames,
-      oneWordFreqMap
-    );
+  onlyFileNames.forEach((fileName: string) => {
+
+    const filenameWordArray: string[] = fileName.split(' ');
+    const pairsSeenInFile: Set<string> = new Set();
+
+    for (let i = 0; i < filenameWordArray.length - 1; i++) {
+
+      const firstWord: string = filenameWordArray[i];
+      const secondWord: string = filenameWordArray[i + 1];
+
+      if (oneWordFreqMap.has(firstWord) && oneWordFreqMap.has(secondWord)) {
+
+        const twoWordPair: string = firstWord + ' ' + secondWord;
+
+        if (!pairsSeenInFile.has(twoWordPair)) {
+          pairsSeenInFile.add(twoWordPair);
+          potentialTwoWordMap.set(twoWordPair, (potentialTwoWordMap.get(twoWordPair) || 0) + 1);
+        }
+      }
+    }
   });
 
   return potentialTwoWordMap;
-}
-
-/**
- * Given a single word from tag list, look up following word
- * If on the list, add the two-word string to `potentialTwoWordMap`
- *
- * @param potentialTwoWordMap
- * @param singleWord
- * @param onlyFileNames
- * @param oneWordFreqMap
- */
-function findTwoWords(
-  potentialTwoWordMap: Map<string, number>, // THIS VARIABLE GETS UPDATED !!!
-  singleWord: string,
-  onlyFileNames: string[],
-  oneWordFreqMap: Map<string, number>
-): void {
-
-  const filesContainingTheSingleWord: string[] = [];
-
-  onlyFileNames.forEach((fileName) => {
-    if (fileName.includes(singleWord)) {
-      filesContainingTheSingleWord.push(fileName);
-    }
-  });
-
-  filesContainingTheSingleWord.forEach((fileName) => {
-
-    const filenameWordArray: string[] = fileName.split(' ');
-
-    const numberIndex: number = filenameWordArray.indexOf(singleWord);
-    const nextWord: string = filenameWordArray[numberIndex + 1];
-
-    if (oneWordFreqMap.has(nextWord)) {
-      const twoWordPair = singleWord + ' ' + nextWord;
-
-      let currentOccurrences = potentialTwoWordMap.get(twoWordPair) || 0;
-      currentOccurrences++;
-
-      potentialTwoWordMap.set(twoWordPair, currentOccurrences);
-    }
-
-  });
 }
